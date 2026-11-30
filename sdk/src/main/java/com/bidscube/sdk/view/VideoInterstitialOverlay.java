@@ -13,6 +13,9 @@ import android.widget.FrameLayout;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 
 import com.bidscube.sdk.video.VideoUiDefaults;
 
@@ -51,6 +54,22 @@ public final class VideoInterstitialOverlay {
         this.actionButton = actionButton;
     }
 
+    private static void applySystemBarInsets(TextView button, int baseMargin) {
+        ViewCompat.setOnApplyWindowInsetsListener(button, (view, insets) -> {
+            Insets bars = insets.getInsets(
+                    WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) view.getLayoutParams();
+            lp.setMargins(
+                    baseMargin + bars.left,
+                    baseMargin + bars.top,
+                    baseMargin + bars.right,
+                    baseMargin + bars.bottom);
+            view.setLayoutParams(lp);
+            return insets;
+        });
+        ViewCompat.requestApplyInsets(button);
+    }
+
     public static VideoInterstitialOverlay attach(@NonNull FrameLayout container) {
         Context context = container.getContext();
         boolean televisionUi = VideoUiDefaults.isTelevision(context);
@@ -79,6 +98,7 @@ public final class VideoInterstitialOverlay {
         button.setImportantForAccessibility(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_YES);
 
         container.addView(button);
+        applySystemBarInsets(button, margin);
         VideoInterstitialOverlay overlay = new VideoInterstitialOverlay(container, button);
         button.setOnClickListener(v -> overlay.handleClick());
         button.setOnKeyListener((v, keyCode, event) -> {

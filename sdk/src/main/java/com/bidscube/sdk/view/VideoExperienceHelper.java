@@ -813,6 +813,10 @@ public final class VideoExperienceHelper {
         window.setFlags(
                 WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
                 WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED);
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+            window.setDecorFitsSystemWindows(false);
+        }
+        androidx.core.view.ViewCompat.requestApplyInsets(window.getDecorView());
     }
 
     private static void cleanupOverlay(

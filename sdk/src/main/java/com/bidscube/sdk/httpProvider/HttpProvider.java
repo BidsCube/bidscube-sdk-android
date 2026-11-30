@@ -1,6 +1,9 @@
 package com.bidscube.sdk.httpProvider;
 
-import android.util.Log;
+import android.os.Handler;
+import android.os.Looper;
+
+import androidx.annotation.RestrictTo;
 
 import com.bidscube.sdk.network.BidscubeCallback;
 import com.bidscube.sdk.utils.SDKLogger;
@@ -9,8 +12,17 @@ import com.bidscube.sdk.network.BidscubeResponseParser;
 
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
+@RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
 public class HttpProvider {
+
+    private static final ExecutorService EXECUTOR = Executors.newCachedThreadPool();
+
+    /** Package-visible so unit tests can shorten timeouts. */
+    static int connectTimeoutMs = 10_000;
+    static int readTimeoutMs = 10_000;
 
     /**
      * Send HTTP request with raw response callback
@@ -18,54 +30,66 @@ public class HttpProvider {
     public static void sendGetRequest(String urlString, BidscubeCallback callback) {
         logFormattedUrl("Sending GET request to:", urlString);
 
-        new Thread(() -> {
+        EXECUTOR.execute(() -> {
+            HttpURLConnection connection = null;
             try {
                 URL url = new URL(urlString);
-                HttpURLConnection connection = (HttpURLConnection) url.openConnection();
+                connection = (HttpURLConnection) url.openConnection();
                 connection.setRequestMethod("GET");
-                connection.setConnectTimeout(10000);
-                connection.setReadTimeout(10000);
+                connection.setConnectTimeout(connectTimeoutMs);
+                connection.setReadTimeout(readTimeoutMs);
 
                 int responseCode = connection.getResponseCode();
                 SDKLogger.d("HttpProvider", "Response code: " + responseCode);
 
-                String responseBody = "";
-                if (responseCode == HttpURLConnection.HTTP_OK) {
-                    java.io.InputStream is = connection.getInputStream();
-                    java.util.Scanner s = new java.util.Scanner(is).useDelimiter("\\A");
-                    responseBody = s.hasNext() ? s.next() : "";
-                    is.close();
-                    SDKLogger.d("HttpProvider", "Response body length: " + responseBody.length());
-                    SDKLogger.v("HttpProvider", "Response body: " + responseBody);
-                } else {
-
-                    java.io.InputStream is = connection.getErrorStream();
-                    if (is != null) {
-                        java.util.Scanner s = new java.util.Scanner(is).useDelimiter("\\A");
-                        responseBody = s.hasNext() ? s.next() : "";
-                        is.close();
-                        SDKLogger.e("HttpProvider", "Error response: " + responseBody);
-                    }
-                    callback.onFail(new Exception("HTTP error: " + responseCode));
-                    connection.disconnect();
+                if (responseCode == HttpURLConnection.HTTP_NO_CONTENT) {
+                    SDKLogger.d("HttpProvider", "HTTP 204 treated as NO_FILL");
+                    deliver(() -> callback.onSuccess(responseCode, new BidscubeResponse("", 0)));
                     return;
                 }
-                connection.disconnect();
+
+                if (responseCode != HttpURLConnection.HTTP_OK) {
+                    SDKLogger.e("HttpProvider", "HTTP error code: " + responseCode);
+                    deliver(() -> callback.onFail(new Exception("HTTP error: " + responseCode)));
+                    return;
+                }
+
+                java.io.InputStream is = connection.getInputStream();
+                java.util.Scanner s = new java.util.Scanner(is).useDelimiter("\\A");
+                String responseBody = s.hasNext() ? s.next() : "";
+                is.close();
+                SDKLogger.d("HttpProvider", "Response body length: " + responseBody.length());
 
                 BidscubeResponse response = BidscubeResponseParser.parse(responseBody);
                 if (response != null) {
                     SDKLogger.d("HttpProvider", "Successfully parsed response");
-                    callback.onSuccess(responseCode, response);
+                    deliver(() -> callback.onSuccess(responseCode, response));
                 } else {
                     SDKLogger.e("HttpProvider", "Failed to parse response body");
-                    callback.onFail(new Exception("Failed to parse response"));
+                    deliver(() -> callback.onFail(new Exception("Failed to parse response")));
                 }
-
             } catch (Exception e) {
                 SDKLogger.e("HttpProvider", "Request failed: " + e.getMessage(), e);
-                callback.onFail(e);
+                deliver(() -> callback.onFail(e));
+            } finally {
+                if (connection != null) {
+                    connection.disconnect();
+                }
             }
-        }).start();
+        });
+    }
+
+    private static void deliver(Runnable callback) {
+        try {
+            Looper main = Looper.getMainLooper();
+            if (main != null && Looper.myLooper() != main) {
+                new Handler(main).post(callback);
+                return;
+            }
+        } catch (Throwable ignored) {
+            // JVM unit tests have no Android main looper.
+        }
+        callback.run();
     }
 
     /**

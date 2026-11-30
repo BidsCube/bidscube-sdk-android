@@ -2,6 +2,9 @@ package com.bidscube.sdk.view;
 
 import android.content.Context;
 
+import androidx.annotation.OptIn;
+import androidx.media3.common.util.UnstableApi;
+
 import com.bidscube.sdk.config.VideoPlayerProvider;
 import com.bidscube.sdk.utils.SDKLogger;
 import com.bidscube.sdk.utils.VastParser;
@@ -9,6 +12,7 @@ import com.bidscube.sdk.utils.VastParser;
 /**
  * Full build: inline MP4 via {@link Media3VideoAdPlayer}, otherwise Google IMA.
  */
+@OptIn(markerClass = UnstableApi.class)
 public final class VideoAdPlayerFactory {
 
     private static final String TAG = "VideoAdPlayerFactory";

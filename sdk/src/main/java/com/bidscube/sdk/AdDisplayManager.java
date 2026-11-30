@@ -495,7 +495,7 @@ public class AdDisplayManager {
                             }
 
                             if (currentBanner != null) {
-                                currentBanner.destroy();
+                                BannerViewFactory.destroyBanner(currentBanner);
                                 currentBanner = null;
                             }
                             if (overlayContainer != null && overlayContainer.getParent() instanceof ViewGroup) {
@@ -609,7 +609,7 @@ public class AdDisplayManager {
         responseBody = sanitizeAdm(responseBody);
 
         if (currentBanner != null) {
-            currentBanner.destroy();
+            BannerViewFactory.destroyBanner(currentBanner);
             currentBanner = null;
         }
 
@@ -632,7 +632,7 @@ public class AdDisplayManager {
         responseBody = sanitizeAdm(responseBody);
 
         if (currentBanner != null) {
-            currentBanner.destroy();
+            BannerViewFactory.destroyBanner(currentBanner);
             currentBanner = null;
         }
 
@@ -2233,7 +2233,7 @@ public class AdDisplayManager {
 
         if (currentBanner != null) {
             try {
-                currentBanner.destroy();
+                BannerViewFactory.destroyBanner(currentBanner);
             } catch (Throwable ignored) {
             }
             currentBanner = null;

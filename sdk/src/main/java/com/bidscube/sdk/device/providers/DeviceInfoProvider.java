@@ -38,30 +38,19 @@ public class DeviceInfoProvider {
         String userAgent = config.getUserAgent();
         String appVersion = config.getAppVersion();
 
-        int gdprApplies = config.getGdpr() != null ? config.getGdpr() : consentManager.getGdprApplies();
-        String consentString = config.getGdprConsent() != null ? config.getGdprConsent()
-                : consentManager.getGdprConsentString();
-        String addtlConsent = consentManager.getAdditionalConsent();
-        String gppString = consentManager.getGppString();
-        String usPrivacy = config.getUsPrivacy() != null ? config.getUsPrivacy() : consentManager.getUsPrivacyString();
-        boolean coppa = config.getCoppa() != null ? config.getCoppa() : false;
-
-        SDKLogger.d("DeviceInfoProvider", "GDPR Applies: " + gdprApplies);
-        SDKLogger.d("DeviceInfoProvider", "Consent String: " + consentString);
-        SDKLogger.d("DeviceInfoProvider", "Additional Consent: " + addtlConsent);
-        SDKLogger.d("DeviceInfoProvider", "GPP String: " + gppString);
-        SDKLogger.d("DeviceInfoProvider", "US Privacy: " + usPrivacy);
-        SDKLogger.d("DeviceInfoProvider", "COPPA: " + coppa);
-
         new Thread(() -> {
-            AdInfo adInfo;
-            try {
-                AdvertisingIdClient.Info idInfo = AdvertisingIdClient.getAdvertisingIdInfo(context);
-                adInfo = new AdInfo(idInfo.getId(), idInfo.isLimitAdTrackingEnabled());
-            } catch (Exception e) {
-                SDKLogger.e("DeviceInfoProvider", "Failed to get Advertising ID", e);
-                adInfo = new AdInfo(null, false);
-            }
+            int gdprApplies = config.getGdpr() != null ? config.getGdpr() : consentManager.getGdprApplies();
+            String consentString = config.getGdprConsent() != null ? config.getGdprConsent()
+                    : consentManager.getGdprConsentString();
+            String usPrivacy = config.getUsPrivacy() != null ? config.getUsPrivacy() : consentManager.getUsPrivacyString();
+            boolean coppa = config.getCoppa() != null ? config.getCoppa() : false;
+
+            SDKLogger.d("DeviceInfoProvider", "GDPR applies=" + gdprApplies
+                    + " consentPresent=" + (consentString != null && !consentString.isEmpty())
+                    + " usPrivacyPresent=" + (usPrivacy != null && !usPrivacy.isEmpty())
+                    + " coppa=" + coppa);
+
+            AdInfo adInfo = resolveAdvertisingId(coppa, gdprApplies, consentString);
 
             final int dnt = adInfo.isLimitAdTracking() ? 1 : 0;
             final String ifa = adInfo.getAdId();
@@ -103,6 +92,25 @@ public class DeviceInfoProvider {
      */
     public ConsentManager getConsentManager() {
         return consentManager;
+    }
+
+    private AdInfo resolveAdvertisingId(boolean coppa, int gdprApplies, String consentString) {
+        boolean missingGdprConsent = gdprApplies == 1
+                && (consentString == null || consentString.trim().isEmpty());
+        if (coppa || missingGdprConsent) {
+            SDKLogger.d("DeviceInfoProvider", "Skipping AAID: privacy consent or child-directed flag blocks it");
+            return new AdInfo(null, true);
+        }
+        try {
+            AdvertisingIdClient.Info idInfo = AdvertisingIdClient.getAdvertisingIdInfo(context);
+            if (idInfo.isLimitAdTrackingEnabled()) {
+                return new AdInfo(null, true);
+            }
+            return new AdInfo(idInfo.getId(), false);
+        } catch (Exception e) {
+            SDKLogger.e("DeviceInfoProvider", "Failed to get Advertising ID", e);
+            return new AdInfo(null, false);
+        }
     }
 
     private DisplayMetrics getDisplayMetrics() {

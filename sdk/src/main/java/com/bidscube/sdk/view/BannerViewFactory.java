@@ -19,6 +19,26 @@ import com.bidscube.sdk.utils.SDKLogger;
 public class BannerViewFactory {
 
     /**
+     * Tears down a banner WebView created by this factory. Safe to call with null.
+     */
+    public static void destroyBanner(android.webkit.WebView webView) {
+        if (webView == null) {
+            return;
+        }
+        try {
+            webView.stopLoading();
+            webView.loadUrl("about:blank");
+            webView.removeAllViews();
+            android.view.ViewParent parent = webView.getParent();
+            if (parent instanceof android.view.ViewGroup) {
+                ((android.view.ViewGroup) parent).removeView(webView);
+            }
+            webView.destroy();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /**
      * After broad {@code #ad-root * { width:100% }} rules, 1×1 trackers become huge broken tiles — hide by URL and size.
      */
     private static final String AD_WEBVIEW_TRACKING_IMG_CSS =

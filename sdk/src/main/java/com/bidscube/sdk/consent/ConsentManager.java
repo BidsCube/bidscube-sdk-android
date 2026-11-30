@@ -33,16 +33,28 @@ public class ConsentManager {
     private static final String PREF_US_PRIVACY_STRING = "USPrivacy_String";
 
     private final Context context;
-    private final ConsentInformation consentInformation;
-    private final SharedPreferences sharedPreferences;
+    private ConsentInformation consentInformationField;
+    private SharedPreferences sharedPreferencesField;
 
     private ConsentForm consentForm;
     private final AtomicBoolean isConsentFormAvailable = new AtomicBoolean(false);
 
     public ConsentManager(Context context) {
         this.context = context.getApplicationContext();
-        this.consentInformation = UserMessagingPlatform.getConsentInformation(context);
-        this.sharedPreferences = context.getSharedPreferences("ConsentManager", Context.MODE_PRIVATE);
+    }
+
+    private synchronized ConsentInformation consentInformation() {
+        if (consentInformationField == null) {
+            consentInformationField = UserMessagingPlatform.getConsentInformation(context);
+        }
+        return consentInformationField;
+    }
+
+    private synchronized SharedPreferences sharedPreferences() {
+        if (sharedPreferencesField == null) {
+            sharedPreferencesField = context.getSharedPreferences("ConsentManager", Context.MODE_PRIVATE);
+        }
+        return sharedPreferencesField;
     }
 
     /**
@@ -60,8 +72,8 @@ public class ConsentManager {
      * @return true if GDPR applies, false otherwise
      */
     public boolean isGdprApplicable() {
-        return consentInformation.getConsentStatus() == ConsentInformation.ConsentStatus.REQUIRED ||
-                consentInformation.getConsentStatus() == ConsentInformation.ConsentStatus.OBTAINED;
+        return consentInformation().getConsentStatus() == ConsentInformation.ConsentStatus.REQUIRED ||
+                consentInformation().getConsentStatus() == ConsentInformation.ConsentStatus.OBTAINED;
     }
 
     /**
@@ -96,12 +108,12 @@ public class ConsentManager {
                 .build();
 
         SDKLogger.d(TAG, "Hash id " + androidId);
-        consentInformation.requestConsentInfoUpdate(
+        consentInformation().requestConsentInfoUpdate(
                 activity,
                 params,
                 () -> {
                     SDKLogger.d(TAG, "Consent info updated successfully");
-                    isConsentFormAvailable.set(consentInformation.isConsentFormAvailable());
+                    isConsentFormAvailable.set(consentInformation().isConsentFormAvailable());
                     callback.onConsentInfoUpdated();
                 },
                 requestConsentError -> {
@@ -139,7 +151,7 @@ public class ConsentManager {
      * @return GDPR consent string or empty string if not available
      */
     public String getGdprConsentString() {
-        return sharedPreferences.getString(PREF_IABTCF_TCSTRING, "");
+        return sharedPreferences().getString(PREF_IABTCF_TCSTRING, "");
     }
 
     /**
@@ -148,7 +160,7 @@ public class ConsentManager {
      * @return 1 if GDPR applies, 0 if not, -1 if unknown
      */
     public int getGdprApplies() {
-        return sharedPreferences.getInt(PREF_IABTCF_GDPRAPPLIES, -1);
+        return sharedPreferences().getInt(PREF_IABTCF_GDPRAPPLIES, -1);
     }
 
     /**
@@ -157,7 +169,7 @@ public class ConsentManager {
      * @return Additional consent string or empty string if not available
      */
     public String getAdditionalConsent() {
-        return sharedPreferences.getString(PREF_IABTCF_ADDTLCONSENT, "");
+        return sharedPreferences().getString(PREF_IABTCF_ADDTLCONSENT, "");
     }
 
     /**
@@ -166,7 +178,7 @@ public class ConsentManager {
      * @return GPP string or empty string if not available
      */
     public String getGppString() {
-        return sharedPreferences.getString(PREF_IABGPP_HDR_GPPSTRING, "");
+        return sharedPreferences().getString(PREF_IABGPP_HDR_GPPSTRING, "");
     }
 
     /**
@@ -175,15 +187,15 @@ public class ConsentManager {
      * @return US Privacy string or default value if not available
      */
     public String getUsPrivacyString() {
-        return sharedPreferences.getString(PREF_US_PRIVACY_STRING, "");
+        return sharedPreferences().getString(PREF_US_PRIVACY_STRING, "");
     }
 
     /**
      * Reset consent information (for testing purposes)
      */
     public void resetConsent() {
-        consentInformation.reset();
-        sharedPreferences.edit().clear().apply();
+        consentInformation().reset();
+        sharedPreferences().edit().clear().apply();
         isConsentFormAvailable.set(false);
         SDKLogger.d(TAG, "Consent information reset");
     }
@@ -194,7 +206,7 @@ public class ConsentManager {
      */
     public void setMockConsentData(boolean gdprApplies, String gdprConsent, String additionalConsent, String gppString,
             String usPrivacy) {
-        SharedPreferences.Editor editor = sharedPreferences.edit();
+        SharedPreferences.Editor editor = sharedPreferences().edit();
 
         if (gdprApplies) {
             editor.putInt(PREF_IABTCF_GDPRAPPLIES, 1);
@@ -249,7 +261,7 @@ public class ConsentManager {
      * This method should be called when consent is obtained
      */
     private void storeConsentData() {
-        SharedPreferences.Editor editor = sharedPreferences.edit();
+        SharedPreferences.Editor editor = sharedPreferences().edit();
 
         editor.putString(PREF_IABTCF_TCSTRING, getGdprConsentString());
         editor.putInt(PREF_IABTCF_GDPRAPPLIES, getGdprApplies());

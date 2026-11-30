@@ -8,6 +8,7 @@ import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
 
 import androidx.annotation.Nullable;
+import androidx.media3.common.util.UnstableApi;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
@@ -30,6 +31,7 @@ import java.util.Locale;
 /**
  * Media3/ExoPlayer implementation of {@link VideoSlotPlayer} for the fullVideo flavor.
  */
+@UnstableApi
 public final class Media3VideoSlotPlayer implements VideoSlotPlayer {
 
     private static final String TAG = "Media3VideoSlotPlayer";

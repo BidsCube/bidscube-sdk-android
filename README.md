@@ -36,9 +36,9 @@ repositories {
 
 dependencies {
     // Published Maven artifacts (see sdk/build.gradle.kts):
-    implementation("com.bidscube:bidscube-sdk-full-video:1.2.12@aar")
+    implementation("com.bidscube:bidscube-sdk-full-video:1.2.13@aar")
     // Image/native/banner only — no Media3/IMA:
-    // implementation("com.bidscube:bidscube-sdk-lite-no-video:1.2.12@aar")
+    // implementation("com.bidscube:bidscube-sdk-lite-no-video:1.2.13@aar")
 }
 ```
 
@@ -62,7 +62,7 @@ repositories {
 }
 
 dependencies {
-    implementation 'com.bidscube:bidscube-sdk-full-video:1.2.12'
+    implementation 'com.bidscube:bidscube-sdk-full-video:1.2.13'
 }
 ```
 
@@ -631,7 +631,14 @@ This SDK is protected under the MIT License. For full license terms, please refe
 
 ## Version
 
-This README and examples are updated for Bidscube SDK version 1.2.12.
+This README and examples are updated for Bidscube SDK version 1.2.13.
+
+## What's new in 1.2.13 (user-facing)
+
+- HTTP 204 is a normal no-fill, not a network failure. Ad requests use explicit connect and read timeouts.
+- Advertising ID is read off the main thread and skipped when COPPA, missing GDPR consent, or limit-ad-tracking applies.
+- Banner and playable WebViews are torn down fully. Full-screen skip/close controls respect system bars and display cutout.
+- `liteNoVideo` still has no Media3 or IMA. `fullVideo` keeps those dependencies.
 
 ## What's new in 1.2.12 (user-facing)
 

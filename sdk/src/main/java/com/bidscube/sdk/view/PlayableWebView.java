@@ -120,8 +120,16 @@ public class PlayableWebView extends FrameLayout {
 
     public void destroyView() {
         stop();
-        removeView(webView);
-        webView.destroy();
+        try {
+            webView.removeJavascriptInterface("BidscubeAndroid");
+            webView.removeAllViews();
+        } catch (Throwable ignored) {
+        }
+        removeAllViews();
+        try {
+            webView.destroy();
+        } catch (Throwable ignored) {
+        }
     }
 
     private String buildQueryString() {

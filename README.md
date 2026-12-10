@@ -15,6 +15,7 @@ A comprehensive Android SDK for displaying various types of ads including image 
 - [Custom ad rendering guide](docs/guide.md)
 - [Video SDK verification checklist (Android / iOS / Unity)](docs/video-sdk-verification.md)
 - [Android TV + interstitial vs rewarded](docs/android-tv-interstitial-rewarded.md) — Leanback/TV fullscreen & remote UX; interstitial Skip schedule; rewarded no-Skip / Back confirm / reward-once rules
+- [Privacy, consent, and AAID](docs/privacy-aaid.md) — CMP reading, GDPR vs consent, when the advertising id is omitted
 
 ## Quick Start
 
@@ -36,9 +37,9 @@ repositories {
 
 dependencies {
     // Published Maven artifacts (see sdk/build.gradle.kts):
-    implementation("com.bidscube:bidscube-sdk-full-video:1.2.13@aar")
+    implementation("com.bidscube:bidscube-sdk-full-video:1.2.14@aar")
     // Image/native/banner only — no Media3/IMA:
-    // implementation("com.bidscube:bidscube-sdk-lite-no-video:1.2.13@aar")
+    // implementation("com.bidscube:bidscube-sdk-lite-no-video:1.2.14@aar")
 }
 ```
 
@@ -62,7 +63,7 @@ repositories {
 }
 
 dependencies {
-    implementation 'com.bidscube:bidscube-sdk-full-video:1.2.13'
+    implementation 'com.bidscube:bidscube-sdk-full-video:1.2.14'
 }
 ```
 
@@ -631,7 +632,15 @@ This SDK is protected under the MIT License. For full license terms, please refe
 
 ## Version
 
-This README and examples are updated for Bidscube SDK version 1.2.13.
+This README and examples are updated for Bidscube SDK version 1.2.14.
+
+## What's new in 1.2.14 (user-facing)
+
+- The advertising id is fetched and sent only when `hasUserConsent` is explicitly true, GDPR applicability is `0`, CMP does not say GDPR applies, and COPPA / do-not-sell are not set. A TC string is not treated as consent.
+- CMP values come from the default IAB preferences. GPP and Additional Consent are read and not sent. `doNotSell` does not synthesize a US Privacy string.
+- A queued request refreshes `gdpr`, consent, `us_privacy`, `coppa`, `dnt`, and `ifa` before the connection opens, so a revoked consent cannot send a cached advertising id.
+- Logging stays off by default. Diagnostics do not print the advertising id, `user_id`, or consent strings.
+- Details: [Privacy, consent, and AAID](docs/privacy-aaid.md).
 
 ## What's new in 1.2.13 (user-facing)
 

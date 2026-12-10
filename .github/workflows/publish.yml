@@ -150,6 +150,14 @@ jobs:
           echo "PATH=$PATH"
           echo "Which sdkmanager: $(which sdkmanager || true)"
 
+      - name: Run SDK unit tests
+        run: |
+          if [ -f "./gradlew" ]; then
+            ./gradlew :sdk:testLiteNoVideoDebugUnitTest :sdk:testFullVideoDebugUnitTest --no-daemon --stacktrace
+          else
+            gradle :sdk:testLiteNoVideoDebugUnitTest :sdk:testFullVideoDebugUnitTest --no-daemon --stacktrace
+          fi
+
       - name: Build AAR, validate publication, write local Maven repo (no credentials)
         env:
           BidscubeVersion: ${{ env.BidscubeVersion }}

@@ -6,7 +6,6 @@ import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
-import android.util.Log;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -114,7 +113,7 @@ public class AdDisplayManager {
     }
 
     private final Context context;
-    private final DeviceInfo deviceInfo;
+    private volatile DeviceInfo deviceInfo;
     private final VideoPlayerProvider videoPlayerProvider;
     private final boolean videoAdsEnabled;
     private final boolean autoClose;
@@ -142,6 +141,12 @@ public class AdDisplayManager {
         this.videoAdsEnabled = videoAdsEnabled;
         this.autoClose = autoClose;
         this.videoPodConfig = videoPodConfig != null ? videoPodConfig : VideoPodConfig.defaults();
+    }
+
+    public void setDeviceInfo(DeviceInfo deviceInfo) {
+        if (deviceInfo != null) {
+            this.deviceInfo = deviceInfo;
+        }
     }
 
     // Try to resolve an Activity from the provided Context by unwrapping ContextWrappers.
@@ -1453,13 +1458,13 @@ public class AdDisplayManager {
      * Shows native ad in full screen mode from a URL
      */
     public void showAdNativeFullScreenFromUrl(String placementId, String url, AdCallback callback) {
-        Log.d(TAG, "Loading native ad from URL: " + url);
+        SDKLogger.d(TAG, "Loading native ad");
 
         HttpProvider.sendGetRequest(url, new BidscubeCallback() {
             @Override
             public void onSuccess(int responseCode, BidscubeResponse responseBody) {
                 ((Activity) context).runOnUiThread(() -> {
-                    Log.d(TAG, "Native ad response received from URL: " + responseBody);
+                    SDKLogger.d(TAG, "Native ad response received");
                     setResponseAdPosition(responseBody.getPosition());
                     AdPosition effectivePosition = getEffectiveAdPosition();
 
@@ -1513,7 +1518,7 @@ public class AdDisplayManager {
 
             @Override
             public void onFail(Exception e) {
-                Log.e(TAG, "Error loading native ad from URL: " + e.getMessage());
+                SDKLogger.e(TAG, "Error loading native ad");
                 ((Activity) context).runOnUiThread(() -> {
                     Dialog errorDialog = new Dialog(context);
                     showNativeAdErrorDialog(errorDialog, "Error loading native ad from URL: " + e.getMessage());
@@ -1526,13 +1531,13 @@ public class AdDisplayManager {
      * Shows native ad in windowed mode from a URL
      */
     public void showAdNativeWindowedFromUrl(String placementId, String url, AdCallback callback) {
-        Log.d(TAG, "Loading native ad from URL (windowed): " + url);
+        SDKLogger.d(TAG, "Loading native ad (windowed)");
 
         HttpProvider.sendGetRequest(url, new BidscubeCallback() {
             @Override
             public void onSuccess(int responseCode, BidscubeResponse responseBody) {
                 ((Activity) context).runOnUiThread(() -> {
-                    Log.d(TAG, "Native ad response received from URL (windowed): " + responseBody);
+                    SDKLogger.d(TAG, "Native ad response received (windowed)");
                     setResponseAdPosition(responseBody.getPosition());
                     AdPosition effectivePosition = getEffectiveAdPosition();
 
@@ -1584,7 +1589,7 @@ public class AdDisplayManager {
 
             @Override
             public void onFail(Exception e) {
-                Log.e(TAG, "Error loading native ad from URL (windowed): " + e.getMessage());
+                SDKLogger.e(TAG, "Error loading native ad (windowed)");
                 ((Activity) context).runOnUiThread(() -> {
                     Dialog errorDialog = new Dialog(context);
                     showNativeAdErrorDialog(errorDialog, "Error loading native ad from URL (windowed): " + e.getMessage());

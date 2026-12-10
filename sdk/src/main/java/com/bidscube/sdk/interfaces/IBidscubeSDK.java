@@ -162,23 +162,20 @@ public interface IBidscubeSDK {
     void showConsentForm(ConsentCallback callback);
 
     /**
-     * Check if consent is required for the current user
-     *
-     * @return true if consent is required, false otherwise
+     * True only when GDPR applicability is known to be 1 and explicit consent is not true.
+     * Unknown applicability returns false. This is not an AAID permission.
      */
     boolean isConsentRequired();
 
     /**
-     * Check if user has given consent for ads
-     *
-     * @return true if user has consented to ads, false otherwise
+     * True only for an explicit hasUserConsent=true that is not blocked by COPPA or do-not-sell.
+     * A TC string, UMP canRequestAds(), and this flag do not by themselves authorize AAID.
+     * Unknown returns false.
      */
     boolean hasAdsConsent();
 
     /**
-     * Check if user has given consent for analytics
-     *
-     * @return true if user has consented to analytics, false otherwise
+     * Always false. This SDK has no separate analytics-consent source and does not copy advertising consent.
      */
     boolean hasAnalyticsConsent();
 

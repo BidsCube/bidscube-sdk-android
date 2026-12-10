@@ -1,6 +1,7 @@
 package com.bidscube.sdk.network;
 
 import android.net.Uri;
+
 import com.bidscube.sdk.models.DeviceInfo;
 
 public class ImageAdUrlBuilder {
@@ -32,12 +33,8 @@ public class ImageAdUrlBuilder {
         builder.appendQueryParameter("deviceWidth", String.valueOf(deviceInfo.getDeviceWidth()))
                .appendQueryParameter("deviceHeight", String.valueOf(deviceInfo.getDeviceHeight()));
 
-        builder.appendQueryParameter("ua", deviceInfo.getUserAgent())
-               .appendQueryParameter("ifa", deviceInfo.getIfa())
-               .appendQueryParameter("dnt", String.valueOf(deviceInfo.getDnt()));
-
+        builder.appendQueryParameter("ua", deviceInfo.getUserAgent());
         AdUrlParams.appendUserId(builder, deviceInfo);
-
-        return builder.build();
+        return PrivacyQuery.appendTo(builder, deviceInfo, false);
     }
 }

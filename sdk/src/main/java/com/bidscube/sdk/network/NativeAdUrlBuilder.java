@@ -32,17 +32,8 @@ public class NativeAdUrlBuilder {
                .appendQueryParameter("name", deviceInfo.getAppName())
                .appendQueryParameter("app_version", deviceInfo.getAppVersion());
 
-        builder.appendQueryParameter("ifa", deviceInfo.getIfa() != null ? deviceInfo.getIfa() : "")
-               .appendQueryParameter("dnt", String.valueOf(deviceInfo.getDnt()));
-
         builder.appendQueryParameter("app_store_url", deviceInfo.getAppStoreUrl())
                .appendQueryParameter("ua", deviceInfo.getUserAgent());
-
-        builder.appendQueryParameter("gdpr", deviceInfo.getGdpr())
-               .appendQueryParameter("gdpr_consent", deviceInfo.getGdprConsent() != null ? deviceInfo.getGdprConsent() : "null")
-               .appendQueryParameter("us_privacy", deviceInfo.getUsPrivacy() != null ? deviceInfo.getUsPrivacy() : "null")
-               .appendQueryParameter("ccpa", deviceInfo.getUsPrivacy() != null ? deviceInfo.getUsPrivacy() : "null")
-               .appendQueryParameter("coppa", deviceInfo.isCoppa());
 
         builder.appendQueryParameter("language", deviceInfo.getLanguage())
                .appendQueryParameter("deviceWidth", String.valueOf(deviceInfo.getDeviceWidth()))
@@ -52,7 +43,6 @@ public class NativeAdUrlBuilder {
                .appendQueryParameter("h", String.valueOf(adHeight));
 
         AdUrlParams.appendUserId(builder, deviceInfo);
-
-        return builder.build();
+        return PrivacyQuery.appendTo(builder, deviceInfo, true);
     }
 }

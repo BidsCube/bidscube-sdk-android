@@ -9,6 +9,7 @@ import android.widget.TextView;
 import com.bidscube.sdk.config.SDKConfig;
 import com.bidscube.sdk.consent.ConsentManager;
 import com.bidscube.sdk.device.providers.DeviceInfoProvider;
+import com.bidscube.sdk.httpProvider.HttpProvider;
 import com.bidscube.sdk.interfaces.AdCallback;
 import com.bidscube.sdk.interfaces.ConsentCallback;
 import com.bidscube.sdk.interfaces.IBidscubeSDK;
@@ -19,6 +20,8 @@ import com.bidscube.sdk.ads.NativeAdType;
 import com.bidscube.sdk.ads.VideoAdFormat;
 import com.bidscube.sdk.ads.VideoAdType;
 import com.bidscube.sdk.openrtb.VideoPodConfig;
+import com.bidscube.sdk.privacy.PrivacyResolver;
+import com.bidscube.sdk.privacy.PrivacyState;
 import com.bidscube.sdk.view.VideoAdPlayerFactory;
 import com.bidscube.sdk.view.ImaSdkBootstrap;
 import com.bidscube.sdk.utils.SDKLogger;
@@ -74,6 +77,8 @@ public class BidscubeSDKImpl implements IBidscubeSDK {
 
             deviceInfoProvider = new DeviceInfoProvider(context, config);
             consentManager = deviceInfoProvider.getConsentManager();
+            deviceInfoProvider.setDeviceInfoListener(this::publishDeviceInfo);
+            HttpProvider.setPrivacyStateSupplier(deviceInfoProvider::currentPrivacy);
 
             deviceInfoProvider.getDeviceInfoAsync(deviceInfo -> {
                 this.deviceInfo = deviceInfo;
@@ -109,7 +114,7 @@ public class BidscubeSDKImpl implements IBidscubeSDK {
 
         try {
             ImageAdType imageAdType = new ImageAdType(placementId);
-            String url = imageAdType.buildRequestUrl(deviceInfo).toString();
+            String url = imageAdType.buildRequestUrl(requestDeviceInfo()).toString();
 
             adDisplayManager.showImageAdWithResponsePosition(placementId, url, callback);
 
@@ -201,7 +206,7 @@ public class BidscubeSDKImpl implements IBidscubeSDK {
 
         try {
             VideoAdType videoAdType = new VideoAdType(placementId);
-            String url = videoAdType.buildRequestUrl(deviceInfo).toString();
+            String url = videoAdType.buildRequestUrl(requestDeviceInfo()).toString();
 
             adDisplayManager.showVideoAdWithResponsePosition(placementId, url, format, callback);
 
@@ -255,7 +260,7 @@ public class BidscubeSDKImpl implements IBidscubeSDK {
 
         try {
             NativeAdType nativeAdType = new NativeAdType(placementId);
-            String url = nativeAdType.buildRequestUrl(deviceInfo).toString();
+            String url = nativeAdType.buildRequestUrl(requestDeviceInfo()).toString();
 
             // Determine display mode based on response position
             AdPosition effectivePosition = adDisplayManager.getEffectiveAdPosition();
@@ -310,7 +315,7 @@ public class BidscubeSDKImpl implements IBidscubeSDK {
 
         try {
             ImageAdType imageAdType = new ImageAdType(placementId);
-            String url = imageAdType.buildRequestUrl(deviceInfo).toString();
+            String url = imageAdType.buildRequestUrl(requestDeviceInfo()).toString();
 
             View adView = adDisplayManager.getImageAdView(placementId, url, callback);
 
@@ -352,7 +357,7 @@ public class BidscubeSDKImpl implements IBidscubeSDK {
 
         try {
             VideoAdType videoAdType = new VideoAdType(placementId);
-            String url = videoAdType.buildRequestUrl(deviceInfo).toString();
+            String url = videoAdType.buildRequestUrl(requestDeviceInfo()).toString();
 
             return adDisplayManager.getVideoAdView(placementId, url, VideoAdFormat.INTERSTITIAL, callback);
 
@@ -385,7 +390,7 @@ public class BidscubeSDKImpl implements IBidscubeSDK {
         }
         try {
             VideoAdType videoAdType = new VideoAdType(placementId);
-            String url = videoAdType.buildRequestUrl(deviceInfo).toString();
+            String url = videoAdType.buildRequestUrl(requestDeviceInfo()).toString();
             return adDisplayManager.getOutstreamVideoAdView(placementId, url, callback);
         } catch (Exception e) {
             SDKLogger.e(TAG, "Failed to get outstream video ad view: " + e.getMessage(), e);
@@ -404,7 +409,7 @@ public class BidscubeSDKImpl implements IBidscubeSDK {
 
         try {
             NativeAdType nativeAdType = new NativeAdType(placementId);
-            String url = nativeAdType.buildRequestUrl(deviceInfo).toString();
+            String url = nativeAdType.buildRequestUrl(requestDeviceInfo()).toString();
 
             View adView = adDisplayManager.getNativeAdView(placementId, url, callback);
 
@@ -463,6 +468,10 @@ public class BidscubeSDKImpl implements IBidscubeSDK {
         if (adDisplayManager != null) {
             adDisplayManager.cleanup();
         }
+        if (deviceInfoProvider != null) {
+            deviceInfoProvider.unregister();
+        }
+        HttpProvider.setPrivacyStateSupplier(null);
         isInitialized = false;
         SDKLogger.d(TAG, "SDK cleaned up");
     }
@@ -479,7 +488,7 @@ public class BidscubeSDKImpl implements IBidscubeSDK {
             consentManager.requestConsentInfoUpdate(
                     (Activity) context,
                     () -> deviceInfoProvider.getDeviceInfoWithCurrentConsent(newDeviceInfo -> {
-                        deviceInfo = newDeviceInfo;
+                        publishDeviceInfo(newDeviceInfo);
                         if (callback != null) {
                             callback.onConsentInfoUpdated();
                         }
@@ -499,11 +508,12 @@ public class BidscubeSDKImpl implements IBidscubeSDK {
             consentManager.loadAndShowConsentForm(
                     (Activity) context,
                     formError -> {
-                        SDKLogger.e(TAG, "Consent form error: " + formError.getMessage());
+                        SDKLogger.e(TAG, "Consent form error");
                         if (callback != null) {
                             callback.onConsentFormError(new Exception(formError.getMessage()));
                         }
-                    });
+                    },
+                    () -> deviceInfoProvider.getDeviceInfoWithCurrentConsent(this::publishDeviceInfo));
         } else {
             SDKLogger.e(TAG, "Context is not an Activity, cannot show consent form");
             if (callback != null) {
@@ -514,16 +524,23 @@ public class BidscubeSDKImpl implements IBidscubeSDK {
 
     @Override
     public boolean isConsentRequired() {
-        return false;
+        checkInitialization();
+        PrivacyState state = PrivacyResolver.resolve(config, consentManager.currentSnapshot());
+        return state.gdpr != null && state.gdpr == 1 && !Boolean.TRUE.equals(state.hasUserConsent);
     }
 
     @Override
     public boolean hasAdsConsent() {
-        return false;
+        checkInitialization();
+        PrivacyState state = PrivacyResolver.resolve(config, consentManager.currentSnapshot());
+        return Boolean.TRUE.equals(state.hasUserConsent)
+                && !Boolean.TRUE.equals(state.coppa)
+                && !Boolean.TRUE.equals(state.doNotSell);
     }
 
     @Override
     public boolean hasAnalyticsConsent() {
+        checkInitialization();
         return false;
     }
 
@@ -543,7 +560,8 @@ public class BidscubeSDKImpl implements IBidscubeSDK {
     @Override
     public void enableConsentDebugMode(String deviceId) {
         checkInitialization();
-        SDKLogger.d(TAG, "Consent debug mode enabled for device: " + deviceId);
+        consentManager.setDebugConsentGeography(true);
+        SDKLogger.d(TAG, "Consent debug geography enabled; device id present=" + (deviceId != null && !deviceId.isEmpty()));
     }
 
     /**
@@ -585,5 +603,32 @@ public class BidscubeSDKImpl implements IBidscubeSDK {
 
     public void setConfig(SDKConfig config) {
         this.config = config;
+        if (config != null) {
+            SDKLogger.setLoggingEnabled(config.isEnableLogging());
+        }
+        if (deviceInfoProvider != null) {
+            deviceInfoProvider.updateConfig(config);
+            publishDeviceInfo(deviceInfoProvider.snapshotForRequest());
+            deviceInfoProvider.getDeviceInfoAsync(this::publishDeviceInfo);
+        }
+    }
+
+    private DeviceInfo requestDeviceInfo() {
+        if (deviceInfoProvider == null) {
+            return deviceInfo;
+        }
+        DeviceInfo fresh = deviceInfoProvider.snapshotForRequest();
+        publishDeviceInfo(fresh);
+        return fresh;
+    }
+
+    private void publishDeviceInfo(DeviceInfo fresh) {
+        if (fresh == null) {
+            return;
+        }
+        this.deviceInfo = fresh;
+        if (adDisplayManager != null) {
+            adDisplayManager.setDeviceInfo(fresh);
+        }
     }
 }

@@ -38,7 +38,7 @@ public class VastParser {
                 if (clickThroughInVideoClicks.getLength() > 0) {
                     String url = clickThroughInVideoClicks.item(0).getTextContent();
                     if (url != null && !url.trim().isEmpty()) {
-                        System.out.println("Found ClickThrough URL in VideoClicks: " + url.trim());
+                        SDKLogger.d("VastParser", "Found ClickThrough URL in VideoClicks: " + url.trim());
                         return url.trim();
                     }
                 }
@@ -48,7 +48,7 @@ public class VastParser {
             if (clickThroughNodes.getLength() > 0) {
                 String url = clickThroughNodes.item(0).getTextContent();
                 if (url != null && !url.trim().isEmpty()) {
-                    System.out.println("Found ClickThrough URL: " + url.trim());
+                    SDKLogger.d("VastParser", "Found ClickThrough URL: " + url.trim());
                     return url.trim();
                 }
             }
@@ -57,12 +57,12 @@ public class VastParser {
             if (clickTrackingNodes.getLength() > 0) {
                 String url = clickTrackingNodes.item(0).getTextContent();
                 if (url != null && !url.trim().isEmpty()) {
-                    System.out.println("Found ClickTracking URL: " + url.trim());
+                    SDKLogger.d("VastParser", "Found ClickTracking URL: " + url.trim());
                     return url.trim();
                 }
             }
 
-            System.out.println("No ClickThrough tag found. Available tags:");
+            SDKLogger.d("VastParser", "No ClickThrough tag found. Available tags:");
             printAvailableTags(doc);
 
         } catch (Exception e) {
@@ -95,7 +95,7 @@ public class VastParser {
                 if (clickThroughNodes.getLength() > 0) {
                     String url = clickThroughNodes.item(0).getTextContent();
                     if (url != null && !url.trim().isEmpty()) {
-                        System.out.println("Found Video ClickThrough URL: " + url.trim());
+                        SDKLogger.d("VastParser", "Found Video ClickThrough URL: " + url.trim());
                         return url.trim();
                     }
                 }
@@ -105,7 +105,7 @@ public class VastParser {
             if (clickThroughNodes.getLength() > 0) {
                 String url = clickThroughNodes.item(0).getTextContent();
                 if (url != null && !url.trim().isEmpty()) {
-                    System.out.println("Found general ClickThrough URL: " + url.trim());
+                    SDKLogger.d("VastParser", "Found general ClickThrough URL: " + url.trim());
                     return url.trim();
                 }
             }
@@ -156,7 +156,7 @@ public class VastParser {
                 return false;
             }
 
-            System.out.println("VAST structure validation passed");
+            SDKLogger.d("VastParser", "VAST structure validation passed");
             return true;
 
         } catch (Exception e) {
@@ -182,7 +182,7 @@ public class VastParser {
             if (mediaFileNodes.getLength() > 0) {
                 String url = mediaFileNodes.item(0).getTextContent();
                 if (url != null && !url.trim().isEmpty()) {
-                    System.out.println("Found MediaFile URL: " + url.trim());
+                    SDKLogger.d("VastParser", "Found MediaFile URL: " + url.trim());
                     return url.trim();
                 }
             }
@@ -201,15 +201,15 @@ public class VastParser {
     private static void printAvailableTags(Document doc) {
         try {
             NodeList allElements = doc.getElementsByTagName("*");
-            System.out.println("Available tags in VAST:");
+            SDKLogger.d("VastParser", "Available tags in VAST:");
             for (int i = 0; i < allElements.getLength(); i++) {
                 Element element = (Element) allElements.item(i);
                 String tagName = element.getTagName();
                 String content = element.getTextContent();
                 if (content != null && !content.trim().isEmpty() && content.length() < 100) {
-                    System.out.println("  " + tagName + ": " + content.trim());
+                    SDKLogger.d("VastParser", "  " + tagName + ": " + content.trim());
                 } else {
-                    System.out.println("  " + tagName + ": [content too long or empty]");
+                    SDKLogger.d("VastParser", "  " + tagName + ": [content too long or empty]");
                 }
             }
         } catch (Exception e) {
@@ -222,7 +222,7 @@ public class VastParser {
      * @param vastXml The VAST XML string to analyze
      */
     public static void analyzeVast(String vastXml) {
-        System.out.println("=== VAST Analysis ===");
+        SDKLogger.d("VastParser", "=== VAST Analysis ===");
 
         if (!validateVastStructure(vastXml)) {
             System.err.println("VAST structure validation failed");
@@ -233,19 +233,19 @@ public class VastParser {
         String videoClickThroughUrl = getVideoClickThroughUrl(vastXml);
         String mediaFileUrl = getMediaFileUrl(vastXml);
 
-        System.out.println("General ClickThrough URL: " + (clickThroughUrl != null ? clickThroughUrl : "NOT FOUND"));
-        System.out.println("Video ClickThrough URL: " + (videoClickThroughUrl != null ? videoClickThroughUrl : "NOT FOUND"));
-        System.out.println("MediaFile URL: " + (mediaFileUrl != null ? mediaFileUrl : "NOT FOUND"));
+        SDKLogger.d("VastParser", "General ClickThrough URL: " + (clickThroughUrl != null ? clickThroughUrl : "NOT FOUND"));
+        SDKLogger.d("VastParser", "Video ClickThrough URL: " + (videoClickThroughUrl != null ? videoClickThroughUrl : "NOT FOUND"));
+        SDKLogger.d("VastParser", "MediaFile URL: " + (mediaFileUrl != null ? mediaFileUrl : "NOT FOUND"));
 
         if (videoClickThroughUrl != null) {
-            System.out.println("✅ RECOMMENDED: Use Video ClickThrough URL for video ads");
+            SDKLogger.d("VastParser", "✅ RECOMMENDED: Use Video ClickThrough URL for video ads");
         } else if (clickThroughUrl != null) {
-            System.out.println("⚠️  FALLBACK: Use general ClickThrough URL");
+            SDKLogger.d("VastParser", "⚠️  FALLBACK: Use general ClickThrough URL");
         } else {
-            System.out.println("❌ ERROR: No click-through URL found");
+            SDKLogger.d("VastParser", "❌ ERROR: No click-through URL found");
         }
 
-        System.out.println("=== End Analysis ===");
+        SDKLogger.d("VastParser", "=== End Analysis ===");
     }
 
     public static String getCompanionImageUrl(String vastXml) {

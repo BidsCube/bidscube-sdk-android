@@ -6,6 +6,9 @@ import android.os.Looper;
 import androidx.annotation.RestrictTo;
 
 import com.bidscube.sdk.network.BidscubeCallback;
+import com.bidscube.sdk.privacy.IfaQueryGuard;
+import com.bidscube.sdk.privacy.PrivacyState;
+import com.bidscube.sdk.utils.LogRedactor;
 import com.bidscube.sdk.utils.SDKLogger;
 import com.bidscube.sdk.network.BidscubeResponse;
 import com.bidscube.sdk.network.BidscubeResponseParser;
@@ -14,6 +17,7 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.Supplier;
 
 @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
 public class HttpProvider {
@@ -24,16 +28,26 @@ public class HttpProvider {
     static int connectTimeoutMs = 10_000;
     static int readTimeoutMs = 10_000;
 
+    private static volatile Supplier<PrivacyState> privacyStateSupplier;
+
+    /**
+     * Re-read privacy inside the request executor, before the socket opens.
+     * A null supplier leaves the URL unchanged.
+     */
+    public static void setPrivacyStateSupplier(Supplier<PrivacyState> supplier) {
+        privacyStateSupplier = supplier;
+    }
+
     /**
      * Send HTTP request with raw response callback
      */
     public static void sendGetRequest(String urlString, BidscubeCallback callback) {
-        logFormattedUrl("Sending GET request to:", urlString);
-
         EXECUTOR.execute(() -> {
+            String outboundUrl = prepareOutboundUrl(urlString);
+            logFormattedUrl("Sending GET request to:", outboundUrl);
             HttpURLConnection connection = null;
             try {
-                URL url = new URL(urlString);
+                URL url = new URL(outboundUrl);
                 connection = (HttpURLConnection) url.openConnection();
                 connection.setRequestMethod("GET");
                 connection.setConnectTimeout(connectTimeoutMs);
@@ -95,45 +109,28 @@ public class HttpProvider {
     /**
      * Log URL in a formatted, readable way
      */
-    private static void logFormattedUrl(String prefix, String urlString) {
-        try {
-            URL url = new URL(urlString);
-            String query = url.getQuery();
-
-            if (query == null || query.isEmpty()) {
-                SDKLogger.v("HttpProvider", prefix + " " + urlString);
-                return;
-            }
-
-            String[] params = query.split("&");
-
-            StringBuilder formattedUrl = new StringBuilder();
-            formattedUrl.append(prefix).append("\n");
-            formattedUrl.append("Base URL: ").append(url.getProtocol()).append("://").append(url.getHost())
-                    .append(url.getPath()).append("\n");
-            formattedUrl.append("Parameters:");
-
-            for (String param : params) {
-                String[] keyValue = param.split("=", 2);
-                if (keyValue.length == 2) {
-                    String key = keyValue[0];
-                    String value = keyValue[1];
-
-                    try {
-                        value = java.net.URLDecoder.decode(value, "UTF-8");
-                    } catch (Exception e) {
-
-                    }
-
-                    formattedUrl.append("\n  ").append(key).append(" = ").append(value);
-                }
-            }
-
-            SDKLogger.v("HttpProvider", formattedUrl.toString());
-
-        } catch (Exception e) {
-
-            SDKLogger.v("HttpProvider", prefix + " " + urlString);
+    /**
+     * Called on the transport thread after the request was queued and before the connection opens.
+     */
+    public static String prepareOutboundUrl(String urlString) {
+        Supplier<PrivacyState> supplier = privacyStateSupplier;
+        if (supplier == null || urlString == null) {
+            return urlString;
         }
+        PrivacyState state;
+        try {
+            state = supplier.get();
+        } catch (RuntimeException ignored) {
+            state = null;
+        }
+        return IfaQueryGuard.apply(urlString, state);
+    }
+
+    static String formatUrlForLog(String prefix, String urlString) {
+        return LogRedactor.formatUrl(prefix, urlString);
+    }
+
+    private static void logFormattedUrl(String prefix, String urlString) {
+        SDKLogger.v("HttpProvider", formatUrlForLog(prefix, urlString));
     }
 }

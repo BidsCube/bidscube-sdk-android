@@ -19,10 +19,12 @@ public class DeviceInfo {
     /** Publisher user ID for SSP {@code user_id} / postbacks; may be null. */
     private final String userId;
 
-    private final int gdpr;
+    /** {@code null} means applicability is unknown and must not be sent as 0. */
+    private final Integer gdpr;
     private final String gdprConsent;
     private final String usPrivacy;
-    private final boolean coppa;
+    /** {@code null} means unset and must not be sent as 0. */
+    private final Boolean coppa;
 
     private static final int DEFAULT_GDPR = 0;
     private static final String DEFAULT_GDPR_CONSENT = "";
@@ -35,7 +37,7 @@ public class DeviceInfo {
     public DeviceInfo(String bundle, String appName, String appStoreUrl, String language,
                       int deviceWidth, int deviceHeight, String userAgent, String ifa,
                       int dnt, String appVersion, String userId,
-                      int gdpr, String gdprConsent, String usPrivacy, boolean coppa) {
+                      Integer gdpr, String gdprConsent, String usPrivacy, Boolean coppa) {
         this.bundle = bundle;
         this.appName = appName;
         this.appStoreUrl = appStoreUrl;
@@ -121,8 +123,9 @@ public class DeviceInfo {
         return userId;
     }
 
+    /** Wire value for {@code gdpr}, or null when applicability is unknown. */
     public String getGdpr() {
-        return String.valueOf(gdpr);
+        return gdpr == null ? null : String.valueOf(gdpr);
     }
 
     public String getGdprConsent() {
@@ -133,7 +136,11 @@ public class DeviceInfo {
         return usPrivacy;
     }
 
+    /** {@code "1"}, {@code "0"}, or null when COPPA was not set. */
     public String isCoppa() {
+        if (coppa == null) {
+            return null;
+        }
         return coppa ? "1" : "0";
     }
 }

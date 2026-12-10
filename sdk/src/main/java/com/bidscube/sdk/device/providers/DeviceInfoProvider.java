@@ -5,7 +5,6 @@ import android.os.Handler;
 import android.os.Looper;
 import android.util.DisplayMetrics;
 import android.view.WindowManager;
-import com.bidscube.sdk.utils.SDKLogger;
 
 import androidx.core.util.Consumer;
 
@@ -13,104 +12,184 @@ import com.bidscube.sdk.config.SDKConfig;
 import com.bidscube.sdk.consent.ConsentManager;
 import com.bidscube.sdk.models.AdInfo;
 import com.bidscube.sdk.models.DeviceInfo;
+import com.bidscube.sdk.privacy.AaidCache;
+import com.bidscube.sdk.privacy.AdvertisingIdDecision;
+import com.bidscube.sdk.privacy.AdvertisingIdFetcher;
+import com.bidscube.sdk.privacy.AdvertisingIdPolicy;
+import com.bidscube.sdk.privacy.PrivacyResolver;
+import com.bidscube.sdk.privacy.PrivacyState;
+import com.bidscube.sdk.utils.SDKLogger;
 import com.google.android.gms.ads.identifier.AdvertisingIdClient;
+
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public class DeviceInfoProvider {
 
     private final Context context;
     private final ConsentManager consentManager;
-    private final SDKConfig config;
+    private volatile SDKConfig config;
+    private final ExecutorService executor = Executors.newSingleThreadExecutor(r -> {
+        Thread thread = new Thread(r, "bidscube-device-info");
+        thread.setDaemon(true);
+        return thread;
+    });
+    private final AtomicBoolean refreshQueued = new AtomicBoolean(false);
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+
+    private final AaidCache aaidCache = new AaidCache();
+    private volatile Consumer<DeviceInfo> deviceInfoListener;
 
     public DeviceInfoProvider(Context context, SDKConfig config) {
         this.context = context.getApplicationContext();
         this.consentManager = new ConsentManager(context);
         this.config = config;
+        if (config != null) {
+            consentManager.setDebugConsentGeography(config.isEnableDebugMode());
+        }
+        this.consentManager.setChangeListener(this::onPrivacyChanged);
     }
 
-    public void getDeviceInfoAsync(Consumer<DeviceInfo> callback) {
-        String bundle = config.getAppId();
-        String appName = config.getAppName();
-        String appStoreUrl = "https://play.google.com/store/apps/details?id=" + bundle;
-        String language = config.getLanguage();
-        DisplayMetrics metrics = getDisplayMetrics();
-        int deviceWidth = metrics.widthPixels;
-        int deviceHeight = metrics.heightPixels;
-        String userAgent = config.getUserAgent();
-        String appVersion = config.getAppVersion();
-
-        new Thread(() -> {
-            int gdprApplies = config.getGdpr() != null ? config.getGdpr() : consentManager.getGdprApplies();
-            String consentString = config.getGdprConsent() != null ? config.getGdprConsent()
-                    : consentManager.getGdprConsentString();
-            String usPrivacy = config.getUsPrivacy() != null ? config.getUsPrivacy() : consentManager.getUsPrivacyString();
-            boolean coppa = config.getCoppa() != null ? config.getCoppa() : false;
-
-            SDKLogger.d("DeviceInfoProvider", "GDPR applies=" + gdprApplies
-                    + " consentPresent=" + (consentString != null && !consentString.isEmpty())
-                    + " usPrivacyPresent=" + (usPrivacy != null && !usPrivacy.isEmpty())
-                    + " coppa=" + coppa);
-
-            AdInfo adInfo = resolveAdvertisingId(coppa, gdprApplies, consentString);
-
-            final int dnt = adInfo.isLimitAdTracking() ? 1 : 0;
-            final String ifa = adInfo.getAdId();
-
-            DeviceInfo deviceInfo = new DeviceInfo(
-                    bundle,
-                    appName,
-                    appStoreUrl,
-                    language,
-                    deviceWidth,
-                    deviceHeight,
-                    userAgent,
-                    ifa,
-                    dnt,
-                    appVersion,
-                    config.getUserId(),
-                    gdprApplies,
-                    consentString,
-                    usPrivacy,
-                    coppa);
-
-            new Handler(Looper.getMainLooper()).post(() -> callback.accept(deviceInfo));
-        }).start();
+    public void updateConfig(SDKConfig config) {
+        this.config = config;
+        if (config != null) {
+            consentManager.setDebugConsentGeography(config.isEnableDebugMode());
+        }
+        invalidateAdvertisingId();
     }
 
-    /**
-     * Get device info with current consent status
-     * This method can be called after consent has been updated
-     */
-    public void getDeviceInfoWithCurrentConsent(Consumer<DeviceInfo> callback) {
-
-        getDeviceInfoAsync(callback);
+    public void setDeviceInfoListener(Consumer<DeviceInfo> deviceInfoListener) {
+        this.deviceInfoListener = deviceInfoListener;
     }
 
-    /**
-     * Get the ConsentManager instance for direct access
-     *
-     * @return ConsentManager instance
-     */
+    public void unregister() {
+        consentManager.unregisterPreferenceListener();
+        executor.shutdownNow();
+    }
+
     public ConsentManager getConsentManager() {
         return consentManager;
     }
 
-    private AdInfo resolveAdvertisingId(boolean coppa, int gdprApplies, String consentString) {
-        boolean missingGdprConsent = gdprApplies == 1
-                && (consentString == null || consentString.trim().isEmpty());
-        if (coppa || missingGdprConsent) {
-            SDKLogger.d("DeviceInfoProvider", "Skipping AAID: privacy consent or child-directed flag blocks it");
-            return new AdInfo(null, true);
-        }
-        try {
-            AdvertisingIdClient.Info idInfo = AdvertisingIdClient.getAdvertisingIdInfo(context);
-            if (idInfo.isLimitAdTrackingEnabled()) {
-                return new AdInfo(null, true);
+    public void getDeviceInfoAsync(Consumer<DeviceInfo> callback) {
+        refreshAsync(callback);
+    }
+
+    public void getDeviceInfoWithCurrentConsent(Consumer<DeviceInfo> callback) {
+        invalidateAdvertisingId();
+        refreshAsync(callback);
+    }
+
+    /**
+     * Request snapshot that never returns a cached AAID after the permission changed.
+     * Does not call AdvertisingIdClient on the caller thread.
+     */
+    public DeviceInfo snapshotForRequest() {
+        PrivacyState state = currentPrivacy();
+        AdvertisingIdDecision decision = AdvertisingIdPolicy.decide(state);
+        String ifa = aaidCache.ifaFor(state);
+        int dnt = ifa != null ? 0 : 1;
+        SDKLogger.d("DeviceInfoProvider", "AAID " + decision.outcome + " reason=" + decision.reason
+                + " ifaPresent=" + (ifa != null));
+        return buildDeviceInfo(state, ifa, dnt);
+    }
+
+    private void onPrivacyChanged() {
+        invalidateAdvertisingId();
+        DeviceInfo stripped = snapshotForRequest();
+        publish(stripped);
+        refreshAsync(null);
+    }
+
+    private void invalidateAdvertisingId() {
+        aaidCache.clear();
+    }
+
+    private void refreshAsync(Consumer<DeviceInfo> callback) {
+        if (!refreshQueued.compareAndSet(false, true)) {
+            if (callback != null) {
+                mainHandler.post(() -> callback.accept(snapshotForRequest()));
             }
-            return new AdInfo(idInfo.getId(), false);
-        } catch (Exception e) {
-            SDKLogger.e("DeviceInfoProvider", "Failed to get Advertising ID", e);
-            return new AdInfo(null, false);
+            return;
         }
+        executor.execute(() -> {
+            try {
+                PrivacyState initial = currentPrivacy();
+                AdvertisingIdFetcher.Result result = AdvertisingIdFetcher.fetch(
+                        initial,
+                        this::currentPrivacy,
+                        this::readAdvertisingId);
+                PrivacyState latest = currentPrivacy();
+                AdvertisingIdDecision latestDecision = AdvertisingIdPolicy.decide(latest);
+                if (result.ifa != null && latestDecision.outcome == AdvertisingIdDecision.Outcome.ALLOWED) {
+                    aaidCache.store(result.ifa, latest.aaidFingerprint());
+                } else {
+                    aaidCache.clear();
+                }
+                String ifa = aaidCache.ifaFor(latest);
+                DeviceInfo info = buildDeviceInfo(latest, ifa, ifa != null ? 0 : 1);
+                SDKLogger.d("DeviceInfoProvider", "AAID refresh " + latestDecision.outcome
+                        + " reason=" + latestDecision.reason
+                        + " ifaPresent=" + (ifa != null)
+                        + " gdpr=" + (latest.gdpr == null ? "unknown" : latest.gdpr));
+                publish(info);
+                if (callback != null) {
+                    mainHandler.post(() -> callback.accept(info));
+                }
+            } finally {
+                refreshQueued.set(false);
+            }
+        });
+    }
+
+    private void publish(DeviceInfo info) {
+        Consumer<DeviceInfo> listener = deviceInfoListener;
+        if (listener == null || info == null) {
+            return;
+        }
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            listener.accept(info);
+        } else {
+            mainHandler.post(() -> listener.accept(info));
+        }
+    }
+
+    public PrivacyState currentPrivacy() {
+        return PrivacyResolver.resolve(config, consentManager.currentSnapshot());
+    }
+
+    private AdInfo readAdvertisingId() throws Exception {
+        AdvertisingIdClient.Info idInfo = AdvertisingIdClient.getAdvertisingIdInfo(context);
+        return new AdInfo(idInfo.getId(), idInfo.isLimitAdTrackingEnabled());
+    }
+
+    private DeviceInfo buildDeviceInfo(PrivacyState state, String ifa, int dnt) {
+        SDKConfig current = config;
+        String bundle = current != null ? current.getAppId() : null;
+        String appName = current != null ? current.getAppName() : null;
+        String appStoreUrl = "https://play.google.com/store/apps/details?id=" + bundle;
+        String language = current != null ? current.getLanguage() : null;
+        DisplayMetrics metrics = getDisplayMetrics();
+        String userAgent = current != null ? current.getUserAgent() : null;
+        String appVersion = current != null ? current.getAppVersion() : null;
+        String userId = current != null ? current.getUserId() : null;
+        return new DeviceInfo(
+                bundle,
+                appName,
+                appStoreUrl,
+                language,
+                metrics.widthPixels,
+                metrics.heightPixels,
+                userAgent,
+                ifa,
+                dnt,
+                appVersion,
+                userId,
+                state.gdpr,
+                state.tcString,
+                state.usPrivacy,
+                state.coppa);
     }
 
     private DisplayMetrics getDisplayMetrics() {

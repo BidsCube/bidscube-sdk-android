@@ -31,6 +31,12 @@ public class SDKConfig {
     private final String gdprConsent;
     private final String usPrivacy;
     private final Boolean coppa;
+    /** Explicit integrator signal. Null means unknown, not a grant. */
+    private final Boolean hasUserConsent;
+    /**
+     * Explicit do-not-sell / do-not-share signal. Not converted into an IAB US Privacy string.
+     */
+    private final Boolean doNotSell;
 
     /** Optional; when null the SDK uses {@code new VideoView(context)} for IMA playback. */
     private final VideoPlayerProvider videoPlayerProvider;
@@ -70,6 +76,8 @@ public class SDKConfig {
         this.gdprConsent = builder.gdprConsent;
         this.usPrivacy = builder.usPrivacy;
         this.coppa = builder.coppa;
+        this.hasUserConsent = builder.hasUserConsent;
+        this.doNotSell = builder.doNotSell;
         this.videoPlayerProvider = builder.videoPlayerProvider;
         this.videoAdsEnabled = builder.videoAdsEnabled;
         this.autoClose = builder.autoClose;
@@ -140,6 +148,22 @@ public class SDKConfig {
     }
 
     /**
+     * Explicit advertising-consent signal from the integrator.
+     * {@code null} means unknown. This is not inferred from a TC string.
+     */
+    public Boolean getHasUserConsent() {
+        return hasUserConsent;
+    }
+
+    /**
+     * Explicit do-not-sell signal. {@code null} means the integrator did not set it.
+     * The SDK does not synthesize an IAB US Privacy string from this flag.
+     */
+    public Boolean getDoNotSell() {
+        return doNotSell;
+    }
+
+    /**
      * Custom {@link VideoView} factory for IMA video ads, or null for the built-in player.
      */
     public VideoPlayerProvider getVideoPlayerProvider() {
@@ -199,16 +223,18 @@ public class SDKConfig {
         private String language = "en";
         private String userAgent;
         private String userId = null;
-        private boolean enableLogging = true;
+        private boolean enableLogging = false;
         private boolean enableDebugMode = false;
         private int defaultAdTimeout = 15000;
         private String defaultAdPosition = "FULL_SCREEN";
 
-        // Consent parameters (null means use ConsentManager defaults)
+        // Null means automatic CMP / unknown. False and 0 are explicit values.
         private Integer gdpr = null;
         private String gdprConsent = null;
         private String usPrivacy = null;
         private Boolean coppa = null;
+        private Boolean hasUserConsent = null;
+        private Boolean doNotSell = null;
 
         private VideoPlayerProvider videoPlayerProvider = null;
 
@@ -332,7 +358,8 @@ public class SDKConfig {
         }
 
         /**
-         * Enable or disable logging
+         * Enable or disable SDK diagnostic logging. Default is {@code false}.
+         * Logging never prints AAID, TC strings, GPP strings, US Privacy strings, or {@code user_id}.
          */
         public Builder enableLogging(boolean enableLogging) {
             this.enableLogging = enableLogging;
@@ -364,7 +391,8 @@ public class SDKConfig {
         }
 
         /**
-         * Set GDPR applies value (0 = no, 1 = yes, null = use ConsentManager)
+         * GDPR applicability: {@code 1} applies, {@code 0} does not, {@code null} returns this field to CMP/automatic.
+         * This is not a consent grant. Passing {@code null} does not mean GDPR is inapplicable.
          */
         public Builder gdpr(Integer gdpr) {
             this.gdpr = gdpr;
@@ -372,7 +400,9 @@ public class SDKConfig {
         }
 
         /**
-         * Set GDPR consent string (null = use ConsentManager)
+         * Explicit IAB TC string. {@code null} returns the field to automatic CMP reading.
+         * A non-null value is kept as provided and is not treated as a boolean grant.
+         * The integrator must refresh a manually pinned string; the SDK will not overwrite it from CMP.
          */
         public Builder gdprConsent(String gdprConsent) {
             this.gdprConsent = gdprConsent;
@@ -380,7 +410,8 @@ public class SDKConfig {
         }
 
         /**
-         * Set US Privacy string (null = use ConsentManager)
+         * Explicit IAB US Privacy string. {@code null} returns the field to {@code IABUSPrivacy_String}.
+         * This method does not build a string from a boolean.
          */
         public Builder usPrivacy(String usPrivacy) {
             this.usPrivacy = usPrivacy;
@@ -388,10 +419,30 @@ public class SDKConfig {
         }
 
         /**
-         * Set COPPA compliance (null = use ConsentManager)
+         * COPPA / child-directed flag. {@code true} blocks AAID. {@code null} means unknown, not {@code false}.
          */
         public Builder coppa(Boolean coppa) {
             this.coppa = coppa;
+            return this;
+        }
+
+        /**
+         * Explicit advertising-consent signal from the integrator.
+         * {@code false} is a denial. {@code true} is not a TCF purpose grant and does not bypass COPPA,
+         * do-not-sell, or an unresolved GDPR/TCF state. {@code null} returns the signal to unknown.
+         */
+        public Builder hasUserConsent(Boolean hasUserConsent) {
+            this.hasUserConsent = hasUserConsent;
+            return this;
+        }
+
+        /**
+         * Explicit do-not-sell / do-not-share flag. {@code true} blocks AAID.
+         * The SDK does not invent an IAB US Privacy string from this value.
+         * {@code null} clears the manual flag.
+         */
+        public Builder doNotSell(Boolean doNotSell) {
+            this.doNotSell = doNotSell;
             return this;
         }
 

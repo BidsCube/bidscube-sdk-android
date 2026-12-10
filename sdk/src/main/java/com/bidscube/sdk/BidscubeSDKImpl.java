@@ -64,6 +64,7 @@ public class BidscubeSDKImpl implements IBidscubeSDK {
 
         this.context = context;
         this.config = config;
+        ResumedActivityTracker.install(context);
 
         // Configure logging based on SDKConfig
         SDKLogger.setLoggingEnabled(config.isEnableLogging());

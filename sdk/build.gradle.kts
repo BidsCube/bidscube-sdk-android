@@ -18,7 +18,7 @@ version =
                     .getProperty("bidscube.version")
             } else null
         }
-        ?: "1.2.14"
+        ?: "1.2.15"
 
 android {
     namespace = "com.bidscube.sdk"

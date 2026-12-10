@@ -37,9 +37,9 @@ repositories {
 
 dependencies {
     // Published Maven artifacts (see sdk/build.gradle.kts):
-    implementation("com.bidscube:bidscube-sdk-full-video:1.2.14@aar")
+    implementation("com.bidscube:bidscube-sdk-full-video:1.2.15@aar")
     // Image/native/banner only — no Media3/IMA:
-    // implementation("com.bidscube:bidscube-sdk-lite-no-video:1.2.14@aar")
+    // implementation("com.bidscube:bidscube-sdk-lite-no-video:1.2.15@aar")
 }
 ```
 
@@ -63,7 +63,7 @@ repositories {
 }
 
 dependencies {
-    implementation 'com.bidscube:bidscube-sdk-full-video:1.2.14'
+    implementation 'com.bidscube:bidscube-sdk-full-video:1.2.15'
 }
 ```
 
@@ -632,7 +632,12 @@ This SDK is protected under the MIT License. For full license terms, please refe
 
 ## Version
 
-This README and examples are updated for Bidscube SDK version 1.2.14.
+This README and examples are updated for Bidscube SDK version 1.2.15.
+
+## What's new in 1.2.15 (user-facing)
+
+- Video interstitial and rewarded dialogs open on the activity that is currently on screen. They no longer attach to the activity that called `initialize()` if the user has since opened another screen.
+- `showInterstitialVideoAd` and `showRewardedVideoAd` stay separate flows: interstitial can show Skip, rewarded never does and rewards only after full completion.
 
 ## What's new in 1.2.14 (user-facing)
 

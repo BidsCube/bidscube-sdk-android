@@ -18,7 +18,7 @@ val bidscubeVersion: String =
                     .getProperty("bidscube.version")
             } else null
         }
-        ?: "1.2.14"
+        ?: "1.2.15"
 
 subprojects {
     group = "com.bidscube"

@@ -149,8 +149,13 @@ public class AdDisplayManager {
         }
     }
 
-    // Try to resolve an Activity from the provided Context by unwrapping ContextWrappers.
+    // Prefer the activity the user is looking at. The context stored at initialize()
+    // is often a previous screen, and a Dialog bound to it shows behind the current one.
     private Activity resolveActivityContext() {
+        Activity resumed = ResumedActivityTracker.get();
+        if (resumed != null) {
+            return resumed;
+        }
         if (context == null) return null;
         if (context instanceof Activity) return (Activity) context;
         android.content.Context ctx = context;
